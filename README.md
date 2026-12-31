@@ -100,6 +100,23 @@ Removing a workset never removes source files.
 
 From Hub or a shortcut, `Webcam.exe --handoff "C:\Example\Studio.png"` uses the same import flow as a drop. Load a single PNG or JPEG as a background without starting the camera.
 
+## WinUI 3 preview
+
+The optional WinUI 3 interface uses a local Rust engine. It stores its own settings
+and Worksets under `%LOCALAPPDATA%\Rusty\Webcam.WinUI`. The release downloads
+still use the original interface; some features and shortcuts differ.
+
+From the repository root, with the .NET 10 SDK, Windows App Runtime 2, stable Rust
+for MSVC, Visual C++ tools and the Windows SDK:
+
+```powershell
+dotnet build .\winui\RustyWebcam.csproj -c Release -r win-x64
+cargo test --locked --release --manifest-path .\winui\engine\Cargo.toml
+```
+
+Open `RustyWebcam.exe` in the build output. Keep `rusty-webcam-engine.exe` and
+the other output files beside it. Press **Ctrl+Alt+J** for Worksets and help.
+
 ## Build
 
 Use stable Rust for MSVC, Visual Studio C++ build tools and the Windows SDK. Run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`. Tests use generated pictures, Windows software bitmaps and a memory DIB, not a real camera. They exercise effects, mute and freeze transitions, presets and PNG reopening.
