@@ -87,6 +87,13 @@ Webcam works offline. Device discovery and camera start are separate actions. No
 - If OBS is black, check the selected window, **Send picture**, mute and any pending room sample. Reopen the clean window at **Fit screen**, reselect the source, or try BitBlt in OBS. If the global shortcut is unavailable, use **Mute** or focus the clean window and press Esc.
 - Background images are limited to 48 MiB, 24 MP and 8192 pixels per side. If a photo fails to load, the current look stays in place. If the scene library is damaged, saving is disabled: back up `scenes.json`, repair or move it, then reopen Webcam.
 
+## App updates
+
+**App updates > Check for updates** compares this copy with the latest stable release on GitHub.
+Turn on **Check automatically** for daily checks while the app is open and an in-app notice for each new version.
+Checks are optional and off by default. They request only this app's public release address, never upload
+your files or install anything. Check preferences and results are saved locally.
+
 ## Worksets and offline guide
 
 Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
