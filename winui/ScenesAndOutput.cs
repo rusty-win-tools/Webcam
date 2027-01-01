@@ -10,42 +10,62 @@ namespace RustyPreview;
 public sealed partial class MainWindow
 {
     private sealed record Scene(string Name, JsonElement Look, int? BuiltIn);
-    private readonly TextBox sceneName = new() { Header = "Scene name", MaxLength = 40 };
-    private readonly ListView library = new() { MaxHeight = 266, SelectionMode = ListViewSelectionMode.Single };
-    private readonly Button saveScene = new() { Content = "Save current look", Style = StyleFor("AccentButtonStyle") };
+    private readonly TextBox sceneName = new() { Header = "Scene name", PlaceholderText = "Name the current look", MaxLength = 40 };
+    private readonly ListView library = new() { MaxHeight = 246, SelectionMode = ListViewSelectionMode.Single };
+    private readonly Button saveScene = new() { Content = "Save current look", Style = StyleFor("AccentButtonStyle"), IsEnabled = false };
     private readonly Button swap = new() { Content = "Swap with previous look" };
     private readonly Button apply = new() { Content = "Apply" }, update = new() { Content = "Update…" }, remove = new() { Content = "Delete…" };
     private readonly Button relink = new() { Content = "Locate replacement photo…", Visibility = Visibility.Collapsed };
-    private readonly TextBlock details = Wrap(""), count = Wrap("");
-    private readonly ComboBox scale = new() { Header = "Clean window size", HorizontalAlignment = HorizontalAlignment.Stretch,
+    private readonly Border details = new();
+    private readonly TextBlock count = Hint("");
+    private readonly ComboBox scale = new() { Header = "Window size", HorizontalAlignment = HorizontalAlignment.Stretch,
         Items = { "Fit screen", "1:1   Canvas resolution", "Half" }, SelectedIndex = 0 };
     private readonly TextBlock outputSize = Wrap(""), outputShortcut = Wrap("");
     private readonly Button openOutput = new(), closeOutput = new() { Content = "Close output" };
     private readonly Button send = new() { Content = "Send picture…", Style = StyleFor("AccentButtonStyle") };
-    private readonly Button blank = new() { Content = "Blank output" };
+    private readonly Button blank = new() { Content = "Blank output", Style = StyleFor("AccentButtonStyle") };
     private readonly Button showData = new() { Content = "Show data folder", Visibility = Visibility.Collapsed };
     private Scene? SelectedScene => (library.SelectedItem as ListViewItem)?.Tag as Scene;
     private bool writable, full;
 
+    private static FrameworkElement DescribeScene(JsonElement look)
+    {
+        var background = look.GetProperty("background");
+        string fill = background.GetProperty("fill").ToString();
+        string mask = background.GetProperty("mask").ToString();
+        if (mask == "Chroma") mask = "Color key";
+        var fields = new StackPanel { Spacing = 5 };
+        void Field(string name, string value, bool numeric = false)
+        {
+            var content = RustyUi.Cell(value, numeric);
+            content.TextWrapping = TextWrapping.Wrap;
+            fields.Children.Add(RustyUi.Cells((Caption(name), 1), (content, 1.65)));
+        }
+        Field("Zoom", $"{look.GetProperty("framing").GetProperty("zoom")}%", true);
+        Field("Filter", look.GetProperty("color").GetProperty("filter").ToString());
+        Field("Background", fill == "Original" ? fill : $"{fill} · {mask}");
+        if (fill == "Photo")
+        {
+            var path = Hint(background.GetProperty("file").ToString());
+            path.IsTextSelectionEnabled = true;
+            fields.Children.Add(path);
+        }
+        return RustyUi.Inset(fields);
+    }
+
     private FrameworkElement Scenes()
     {
         AutomationProperties.SetName(library, "Built-in and saved scenes");
+        AutomationProperties.SetHelpText(library, "Select to review a scene. Press Enter or double-click to apply it.");
+        update.Visibility = remove.Visibility = Visibility.Collapsed;
+        apply.IsEnabled = false;
         library.SelectionChanged += (_, _) =>
         {
             var selected = SelectedScene;
             update.Visibility = remove.Visibility = ShowIf(selected is { BuiltIn: null });
             relink.Visibility = ShowIf(selected is { BuiltIn: null } && selected.Look.GetProperty("background").GetProperty("fill").GetString() == "Photo");
             apply.IsEnabled = selected != null;
-            if (selected == null)
-            {
-                details.Text = "Choose a scene to see its settings.";
-                return;
-            }
-            var look = selected.Look;
-            var bg = look.GetProperty("background");
-            string photo = bg.GetProperty("fill").GetString() == "Photo" ? $"\n{bg.GetProperty("file")}" : "";
-            string mask = bg.GetProperty("fill").GetString() == "Original" ? "" : $" · {bg.GetProperty("mask")}";
-            details.Text = $"{look.GetProperty("framing").GetProperty("zoom")}% zoom · {look.GetProperty("color").GetProperty("filter")} · {bg.GetProperty("fill")}{mask}{photo}";
+            details.Child = selected == null ? Hint("Choose a scene to see its settings.") : DescribeScene(selected.Look);
         };
         async Task LoadSelectedAsync()
         {
@@ -78,11 +98,14 @@ public sealed partial class MainWindow
         sceneName.TextChanged += (_, _) => ReviewName();
         update.Click += async (_, _) => await GuardAsync(() => ChangeSceneAsync(false));
         remove.Click += async (_, _) => await GuardAsync(() => ChangeSceneAsync(true));
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { apply, update, remove } };
-        return Column(Row(Heading("Looks"), new Border(), ActionButton("Reload", () => CommandAsync(new { op = "scenes" }))),
-            library, details, actions, relink, swap, ActionButton("Reset all settings", () => ApplyAsync(new { op = "apply", source = "reset" })),
-            count, showData, sceneName, saveScene,
-            Wrap("Scenes store settings and the path to a background photo. They never include video, the room reference or camera permissions."));
+        saveScene.VerticalAlignment = VerticalAlignment.Bottom;
+        var save = Card(Column(RustyUi.Pair(sceneName, saveScene, 380, 1.1), count, showData,
+            Hint("Scenes store settings and the path to a background photo. They never include video, the room reference or camera permissions.")));
+        var reset = ActionButton("Reset all settings", () => ApplyAsync(new { op = "apply", source = "reset" }));
+        var reload = ActionButton("Reload", () => CommandAsync(new { op = "scenes" }));
+        var catalog = Card(Column(Row(Heading("Looks"), new Grid(), reload), library, details,
+            RustyUi.Toolbar(apply, update, remove), relink, RustyUi.Toolbar(swap, reset)));
+        return Column(catalog, save);
     }
 
     private Scene? NamedScene() => library.Items.OfType<ListViewItem>().Select(item => item.Tag).OfType<Scene>()
@@ -153,9 +176,18 @@ public sealed partial class MainWindow
                 "Tall" => "9:16", "Square" => "1:1", "Classic" => "4:3", _ => "16:9"
             };
             var pixels = canvas.GetProperty("resolution").GetString() switch { "Small" => 360, "Full" => 1080, _ => 720 };
-            var summary = Caption($"{(builtIn == null ? "Saved" : "Built-in")}   ·   {ratio}   ·   {pixels} px");
-            var line = new ListViewItem { Tag = scene, Content = new StackPanel { Children = { Label(scene.Name), summary } } };
-            AutomationProperties.SetName(line, $"{scene.Name}  {summary.Text}");
+            string origin = builtIn == null ? "Saved" : "Built-in";
+            var name = RustyUi.Cell(scene.Name);
+            name.TextWrapping = TextWrapping.Wrap;
+            var title = new StackPanel { Spacing = 2, Children = { name, Caption(origin) } };
+            var dimensions = new StackPanel { Spacing = 2, Children = {
+                RustyUi.Cell(ratio, true), RustyUi.Cell($"{pixels} px", true, true) } };
+            var line = new ListViewItem
+            {
+                Style = StyleFor("ResultItem"), Tag = scene,
+                Content = RustyUi.Cells((title, 2.45), (dimensions, 1))
+            };
+            AutomationProperties.SetName(line, $"{scene.Name}, {origin}, {ratio}, {pixels} pixel short edge");
             library.Items.Add(line);
         }
         writable = data.TryGetProperty("saved", out var saved);
@@ -165,7 +197,7 @@ public sealed partial class MainWindow
         {
             foreach (var preset in saved.EnumerateArray()) Add(preset, null);
             count.Text = full ? "All 24 scenes are used. Update or remove one first." :
-                saved.GetArrayLength() == 0 ? "No saved scenes yet." : $"{saved.GetArrayLength()} of 24 saved scenes";
+                saved.GetArrayLength() == 0 ? "No saved scenes yet. Name a look to keep it on this PC." : $"{saved.GetArrayLength()} of 24 saved scenes";
         }
         else
         {
@@ -197,16 +229,24 @@ public sealed partial class MainWindow
         send.Click += async (_, _) => await GuardAsync(SendAsync);
         blank.Click += async (_, _) => await GuardAsync(() => CommandAsync(new { op = "blank" }));
         closeOutput.Click += async (_, _) => await GuardAsync(CloseOutputAsync);
-        return Column(Heading("Clean output"), outputSize, scale, openOutput, send, blank, closeOutput, outputShortcut,
-            Wrap("Drag anywhere in the borderless window to move it. Keep it open and restored."),
-            Heading("Use with OBS"),
-            Wrap("1. Add Window Capture and choose Rusty Webcam - Clean Output. Use Windows Graphics Capture and turn off Capture Cursor."),
-            Wrap("2. Select Send picture. Fit the source to the OBS canvas and check its preview. Start Virtual Camera in OBS, then choose it in your meeting app."),
-            Wrap("3. Blank the output and verify black before stopping OBS. Other apps can retain the last frame."),
-            Wrap("For black video check Mute and Send picture. Reopen the OBS source or try BitBlt. Don't select the OBS virtual camera as Webcam's input."),
-            Heading("PNG snapshots"),
-            Wrap("Ctrl+S saves the processed picture locally. Use Ctrl+Shift+S to choose another destination."),
-            ActionButton("Show snapshots folder", () => ShowFolderAsync("snapshots")));
+        var controls = Card(Column(Heading("Clean window"), outputSize, scale, openOutput,
+            RustyUi.Toolbar(send, blank, closeOutput), RustyUi.Inset(outputShortcut),
+            Hint("Drag anywhere in the borderless window to move it. Keep it open and restored.")));
+        static Grid Step(string number, string text)
+        {
+            var badge = RustyUi.Badge(number);
+            badge.VerticalAlignment = VerticalAlignment.Top;
+            return Row(badge, Wrap(text), new Grid());
+        }
+        var guide = Card(Column(Heading("Use with OBS"),
+            Step("1", "Add Window Capture and choose Rusty Webcam - Clean Output. Use Windows Graphics Capture and turn off Capture Cursor."),
+            Step("2", "Select Send picture. Fit the source to the OBS canvas and check its preview. Start Virtual Camera in OBS, then choose it in your meeting app."),
+            Step("3", "Blank the output and verify black before stopping OBS. Other apps can retain the last frame."),
+            Hint("For black video check Mute and Send picture. Reopen the OBS source or try BitBlt. Don't select the OBS virtual camera as Webcam's input.")));
+        var snapshots = Card(Column(Heading("PNG snapshots"),
+            Hint("Ctrl+S saves the processed picture locally. Use Ctrl+Shift+S to choose another destination."),
+            ActionButton("Show snapshots folder", () => ShowFolderAsync("snapshots"))));
+        return Column(controls, guide, snapshots);
     }
 
     private async Task ShowFolderAsync(string kind)
@@ -252,7 +292,10 @@ public sealed partial class MainWindow
         outputDetails.Content = outputOpen || outputFailed ? "Close output" : "OBS setup";
         openOutput.IsEnabled = !opening && !outputFailed;
         send.IsEnabled = ready && outputOpen && !outputFailed && !sending;
+        send.Visibility = ShowIf(!sending);
+        blank.Visibility = ShowIf(sending);
         blank.IsEnabled = sending;
+        closeOutput.Visibility = ShowIf(outputOpen || outputFailed);
         closeOutput.IsEnabled = outputOpen || outputFailed;
         outputInfo.Text = outputFailed ? "Clean output failed. Close and reopen the window."
             : !outputOpen ? opening ? "Opening clean output…" : "Clean output closed"
@@ -261,7 +304,8 @@ public sealed partial class MainWindow
             : mode == "Waiting" ? "Output armed  ·  Waiting for video"
             : mode == "Frozen" ? "Sending frozen picture" : "Sending picture to clean output";
         var size = output.GetProperty("size");
-        outputSize.Text = outputOpen ? $"{size[0]} × {size[1]}  ·  {outputInfo.Text}" : outputInfo.Text;
+        outputSize.Text = outputOpen ? $"{size[0]} × {size[1]}  ·  {outputInfo.Text}" :
+            outputFailed || opening ? outputInfo.Text : "Starts black behind other windows. Choose Send picture to share video.";
         outputShortcut.Text = output.GetProperty("shortcut").GetBoolean()
             ? "Ctrl+Alt+M mutes globally while the output window is open. Esc mutes in either window."
             : outputOpen ? "Ctrl+Alt+M unavailable. Use Mute here or Esc in either window."

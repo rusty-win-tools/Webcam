@@ -1,5 +1,10 @@
 <p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Webcam: Frame and style a live camera for video calls"></p>
 <h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Webcam</h1>
+<p align="center">
+  <a href="https://github.com/rusty-win-tools/Webcam/actions/workflows/windows.yml"><img src="https://github.com/rusty-win-tools/Webcam/actions/workflows/windows.yml/badge.svg?branch=main" alt="Windows CI and release"></a>
+  <a href="https://github.com/rusty-win-tools/Webcam/actions/workflows/security.yml"><img src="https://github.com/rusty-win-tools/Webcam/actions/workflows/security.yml/badge.svg?branch=main" alt="Repository security"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 <p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#start-a-preview">Start a preview</a> &middot; <a href="#shortcuts">Shortcuts</a> &middot; <a href="#privacy">Privacy</a> &middot; <a href="#build">Build</a> &middot; <a href="https://github.com/rusty-win-tools/Webcam/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
 
 Webcam turns a Windows camera into a live, adjustable video feed. Frame a shot, change the background, save a look and take full-size PNG snapshots. Share only the processed picture through the clean output window, or use it as a source for OBS Virtual Camera.
@@ -14,12 +19,12 @@ Choose the download that matches **Settings > System > About > System type**. No
 | Windows on Arm (ARM64) | [Install ARM64](https://github.com/rusty-win-tools/Webcam/releases/latest/download/Webcam-windows-arm64.msi) | [ARM64 ZIP](https://github.com/rusty-win-tools/Webcam/releases/latest/download/Webcam-windows-arm64.zip) |
 
 - **Installer:** Close the app before updating. Run the MSI, then open **Rusty Webcam** from Start. It installs for your account only. Uninstall in **Settings > Apps** without removing your data or portable copies.
-- **Portable:** Extract the ZIP to a folder and run `Webcam.exe`. No setup is required.
+- **Portable:** Extract the **entire ZIP** into a new folder and run `Webcam.exe`. Keep `rusty-webcam-engine.exe`, the runtime, resources and subfolders together.
 
-Find standalone executables and checksums on the [release page](https://github.com/rusty-win-tools/Webcam/releases).
-To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
-`Get-FileHash .\Webcam-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
-Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
+Both formats contain the WinUI 3 app, its local Rust engine, .NET and the Windows App SDK.
+`Webcam.exe` alone is not a portable copy. To check the download in PowerShell, run
+`Get-FileHash .\Webcam-windows-x64.msi -Algorithm SHA256`, replacing the filename with your MSI or ZIP.
+Compare the hash with the entry in [SHA256SUMS.txt](https://github.com/rusty-win-tools/Webcam/releases/latest/download/SHA256SUMS.txt) from the same release.
 
 ## Start a preview
 
@@ -47,7 +52,7 @@ These are visual effects, not person detection or reliable privacy masks. Motion
 
 In **Scenes**, try a built-in look or name and save your current settings. Select a saved scene to apply it, or **Swap with previous look** to compare. Updating or deleting a scene asks for confirmation. The library holds up to 24 scenes. A photo scene references the original path; keep that file in place. If it moves, choose the replacement and update the scene.
 
-**Snapshot** saves the current processed frame as a PNG in `%LOCALAPPDATA%\Rusty\Webcam\Snapshots`. **Save as** lets you choose another location. Use **Show last** to find the file. Existing files are never replaced. To capture a specific instant, freeze first.
+**Snapshot** saves the current processed frame as a PNG in `%LOCALAPPDATA%\Rusty\Webcam.WinUI\Snapshots`. **Save as** lets you choose another location. Use **Show last** to find the file. Existing files are never replaced. To capture a specific instant, freeze first.
 
 ## Use OBS Virtual Camera
 
@@ -73,7 +78,7 @@ Webcam does not install a driver or register itself as a system camera. This opt
 
 ## Privacy
 
-Webcam works offline. Device discovery and camera start are separate actions. No microphone is requested, and there is no automatic recording, uploading or background service. The preview, frozen frame and room reference are in memory. Appearance, `scenes.json` and quick snapshots live under `%LOCALAPPDATA%\Rusty\Webcam`. Synced or shared folders can expose files through their own services. The clean window is visible on your desktop; OBS and meeting apps control their own recording and transmission.
+Webcam works offline. Device discovery and camera start are separate actions. No microphone is requested, and there is no automatic recording, uploading or background service. The preview, frozen frame and room reference are in memory. Appearance, `scenes.json` and quick snapshots live under `%LOCALAPPDATA%\Rusty\Webcam.WinUI`. Synced or shared folders can expose files through their own services. The clean window is visible on your desktop; OBS and meeting apps control their own recording and transmission.
 
 ## Limits and troubleshooting
 
@@ -100,32 +105,38 @@ Removing a workset never removes source files.
 
 From Hub or a shortcut, `Webcam.exe --handoff "C:\Example\Studio.png"` uses the same import flow as a drop. Load a single PNG or JPEG as a background without starting the camera.
 
-## WinUI 3 preview
+## WinUI 3 and local builds
 
-The optional WinUI 3 interface uses a local Rust engine. It stores its own settings
-and Worksets under `%LOCALAPPDATA%\Rusty\Webcam.WinUI`. The release downloads
-still use the original interface; some features and shortcuts differ.
+The Windows downloads use WinUI 3 and a local Rust engine. Settings and
+Worksets live in `%LOCALAPPDATA%\Rusty\Webcam.WinUI`, separate from the classic app.
 
-From the repository root, with the .NET 10 SDK, Windows App Runtime 2, stable Rust
+For a framework-dependent build, use the .NET 10 SDK, Windows App Runtime 2, stable Rust
 for MSVC, Visual C++ tools and the Windows SDK:
 
 ```powershell
-dotnet build .\winui\RustyWebcam.csproj -c Release -r win-x64
+dotnet build .\winui\RustyWebcam.csproj -c Release -r win-x64 -p:Platform=x64
 cargo test --locked --release --manifest-path .\winui\engine\Cargo.toml
 ```
 
-Open `RustyWebcam.exe` in the build output. Keep `rusty-webcam-engine.exe` and
+Open `Webcam.exe` in the build output. Keep `rusty-webcam-engine.exe` and
 the other output files beside it. Press **Ctrl+Alt+J** for Worksets and help.
+
+For a self-contained build, run `.\release.ps1` from the repository root.
+It checks the Rust engine, publishes the WinUI project and verifies the ZIP
+under `dist`. The root Cargo project also contains the classic interface.
+GitHub Actions builds x64 and ARM64, checks the installers against the ZIPs,
+and publishes both formats and checksums only for the current approved PR
+merge on `main`.
 
 ## Build
 
 Use stable Rust for MSVC, Visual Studio C++ build tools and the Windows SDK. Run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`. Tests use generated pictures, Windows software bitmaps and a memory DIB, not a real camera. They exercise effects, mute and freeze transitions, presets and PNG reopening.
 
-For a static-CRT build, run `.\release.ps1 -Architecture x64` or `.\release.ps1 -Architecture arm64` with the corresponding Rust target and MSVC libraries installed. Run the tests on the target architecture when cross-compiling.
+For a WinUI build, run `.\release.ps1 -Architecture x64` or `.\release.ps1 -Architecture arm64` with the corresponding Rust target and MSVC libraries installed. Run the tests on the target architecture when cross-compiling.
 
 ### Build the Windows installer
 
-From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newer:
+From the repository root in PowerShell 7.3 or later, with the .NET 10 SDK:
 
 ```powershell
 .\release.ps1 -Architecture x64
@@ -133,5 +144,5 @@ From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newe
 ```
 
 Use `arm64` in both commands for Windows on Arm. The installer script restores WiX 5.0.2
-in a temporary folder and checks the packaged executable against the ZIP before writing
+in a temporary folder and checks every installed file against the ZIP before writing
 the MSI to `dist`.

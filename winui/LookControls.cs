@@ -15,10 +15,10 @@ public sealed partial class MainWindow
     private readonly StackPanel oval = new() { Spacing = 8 }, key = new() { Spacing = 8 }, room = new() { Spacing = 8 };
     private readonly StackPanel lowerColor = new(), tolerance = new();
     private readonly ComboBoxItem photoItem = new() { Content = "Photo", IsEnabled = false };
-    private readonly Image photoPreview = new() { Stretch = Stretch.Uniform, MaxHeight = 128 };
+    private readonly Image photoPreview = new() { Stretch = Stretch.Uniform, MaxHeight = 154 };
     private readonly Button choosePhoto = new() { Content = "Choose photo…" };
     private readonly TextBlock photoName = Wrap(""), roomState = Wrap("");
-    private readonly Button sample = new(), forget = new();
+    private readonly Button sample = new(), cancelSample = new() { Content = "Cancel sample" }, forget = new() { Content = "Forget room" };
     private JsonElement natural, committed;
     private JsonObject draft = new();
     private Task? writing;
@@ -108,7 +108,9 @@ public sealed partial class MainWindow
 
     private CheckBox Check(string section, string field, string title)
     {
-        var check = new CheckBox { Content = title };
+        var check = new CheckBox { Content = Wrap(title), HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetName(check, title);
         check.Click += (_, _) => Change(section, field, check.IsChecked == true);
         bindings.Add(look => check.IsChecked = look.GetProperty(section).GetProperty(field).GetBoolean());
         return check;
@@ -117,7 +119,7 @@ public sealed partial class MainWindow
     private FrameworkElement Level(string section, string field, string title, int min, int max, string unit = "")
     {
         var slider = new Slider { Minimum = min, Maximum = max, StepFrequency = 1, SmallChange = 1 };
-        var value = Caption("");
+        var value = RustyUi.Cell("", true);
         AutomationProperties.SetName(slider, title);
         void ShowValue() => value.Text = $"{slider.Value:0}{unit}";
         slider.ValueChanged += (_, _) =>
@@ -130,54 +132,58 @@ public sealed partial class MainWindow
             slider.Value = look.GetProperty(section).GetProperty(field).GetDouble();
             ShowValue();
         });
-        return new StackPanel { Children = { Row(Wrap(title), new Border(), value), slider } };
+        return new StackPanel { Children = { RustyUi.Cells((Hint(title), 1.8), (value, 1)), slider } };
     }
+
+    private static Grid Adjustments(params FrameworkElement[] items) => RustyUi.Tiles(items, 134, 2);
 
     private FrameworkElement Framing()
     {
-        var edges = Column(Caption("Remove a percentage before zooming."),
+        var edges = Adjustments(
             Level("framing", "left", "Left", 0, 45, "%"),
             Level("framing", "right", "Right", 0, 45, "%"),
             Level("framing", "top", "Top", 0, 45, "%"),
             Level("framing", "bottom", "Bottom", 0, 45, "%"));
-        return Column(Heading("Frame the shot"),
-            Choice("canvas", "aspect", "Canvas", ("Wide", "16:9   Wide"), ("Classic", "4:3   Classic"),
+        var canvas = Card(Column(Heading("Canvas"),
+            Adjustments(Choice("canvas", "aspect", "Aspect ratio", ("Wide", "16:9   Wide"), ("Classic", "4:3   Classic"),
                 ("Square", "1:1   Square"), ("Tall", "9:16   Vertical")),
-            Choice("canvas", "resolution", "Short edge", ("Small", "360 px"), ("Hd", "720 px"), ("Full", "1080 px")),
+                Choice("canvas", "resolution", "Short edge", ("Small", "360 px"), ("Hd", "720 px"), ("Full", "1080 px"))),
             Choice("framing", "quarter_turns", "Rotate clockwise", (0, "0°"), (1, "90°"), (2, "180°"), (3, "270°")),
-            Check("framing", "mirror", "Mirror preview, output and PNG"),
-            Level("framing", "zoom", "Zoom", 100, 400, "%"),
-            Level("framing", "pan_x", "Across", 0, 100, "%"),
-            Level("framing", "pan_y", "Down", 0, 100, "%"),
-            Wrap("Drag the preview to pan when the aspect ratio or zoom leaves room."),
-            new Expander { Header = "Crop edges", Content = edges, HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch },
-            guides, ActionButton("Reset framing", () => ResetSectionAsync("framing")));
+            Check("framing", "mirror", "Mirror preview, output and PNG"), guides));
+        var crop = new Expander { Header = "Crop edges", Content = Column(Hint("Remove a percentage before zooming."), edges),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var position = Card(Column(Heading("Position and crop"), Level("framing", "zoom", "Zoom", 100, 400, "%"),
+            Adjustments(Level("framing", "pan_x", "Across", 0, 100, "%"), Level("framing", "pan_y", "Down", 0, 100, "%")),
+            Hint("Drag the preview to pan when the aspect ratio or zoom leaves room."), crop,
+            ActionButton("Reset framing", () => ResetSectionAsync("framing"))));
+        return Column(canvas, position);
     }
 
-    private FrameworkElement Grading() => Column(Heading("Color and light"),
+    private FrameworkElement Grading() => Card(Column(Heading("Color and light"),
         Choice("color", "filter", "Filter", ("Natural", "Natural"), ("Warm", "Warm"), ("Cool", "Cool"),
             ("Vivid", "Vivid"), ("Mono", "Monochrome"), ("Film", "Film")),
-        Level("color", "light", "Light", -60, 60),
-        Level("color", "contrast", "Contrast", 40, 180, "%"),
-        Level("color", "saturation", "Saturation", 0, 200, "%"),
-        Level("color", "warmth", "Warmth", -50, 50),
-        Wrap("Adjustments affect the camera, not a replacement background. Color keying uses the original colors."),
-        ActionButton("Reset color", () => ResetSectionAsync("color")));
+        RustyUi.Tiles(new[] { Level("color", "light", "Light", -60, 60),
+            Level("color", "contrast", "Contrast", 40, 180, "%"),
+            Level("color", "saturation", "Saturation", 0, 200, "%"),
+            Level("color", "warmth", "Warmth", -50, 50) }, 184, 2),
+        Hint("Adjustments affect the camera, not a replacement background. Color keying uses the original colors."),
+        ActionButton("Reset color", () => ResetSectionAsync("color"))));
 
     private Button Swatch(string field, string title)
     {
         var chip = new Border { Width = 26, Height = 24, CornerRadius = new(5) };
-        var code = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
-        var button = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal,
-            Spacing = 10, Children = { chip, code } } };
+        var code = RustyUi.Cell("", true);
+        var label = Wrap(title);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var button = new Button { Content = Row(chip, label, code), HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch };
         Color selected = default;
         void Paint(Color color)
         {
             selected = color;
             chip.Background = new SolidColorBrush(color);
-            code.Text = $"{title}   #{color.R:X2}{color.G:X2}{color.B:X2}";
-            AutomationProperties.SetName(button, code.Text);
+            code.Text = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+            AutomationProperties.SetName(button, $"{title} {code.Text}");
         }
         var picker = new ColorPicker { IsAlphaEnabled = false };
         var flyout = new Flyout();
@@ -192,17 +198,18 @@ public sealed partial class MainWindow
             if (field == "key" && Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B)) < 20)
                 Notify("Choose a more saturated key color for clearer separation.", InfoBarSeverity.Warning);
         };
-        var panel = Column(picker);
+        var actions = RustyUi.Toolbar();
         if (field == "key")
         {
             var green = new Button { Content = "Green" };
             var blue = new Button { Content = "Blue" };
             green.Click += (_, _) => picker.Color = Color.FromArgb(255, 0, 255, 0);
             blue.Click += (_, _) => picker.Color = Color.FromArgb(255, 0, 0, 255);
-            panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { green, blue } });
+            actions.Children.Add(green);
+            actions.Children.Add(blue);
         }
-        panel.Children.Add(done);
-        flyout.Content = panel;
+        actions.Children.Add(done);
+        flyout.Content = new ScrollViewer { Content = Column(picker, actions), MaxHeight = 420 };
         flyout.Opening += (_, _) => picker.Color = selected;
         button.Flyout = flyout;
         bindings.Add(look =>
@@ -216,6 +223,7 @@ public sealed partial class MainWindow
     private FrameworkElement Background()
     {
         AutomationProperties.SetName(photoPreview, "Selected background image");
+        photoName.IsTextSelectionEnabled = true;
         ToolTipService.SetToolTip(choosePhoto, "Choose a local PNG or JPEG (Ctrl+O)");
         choosePhoto.Click += async (_, _) => await GuardAsync(ChoosePhotoAsync);
         var source = Choice("background", "fill", "Fill", ("Original", "Original"), ("Blur", "Blur"),
@@ -224,35 +232,38 @@ public sealed partial class MainWindow
         fillColors.Children.Add(Swatch("top", "Top / base"));
         lowerColor.Children.Add(Swatch("bottom", "Bottom"));
         fillColors.Children.Add(lowerColor);
-        oval.Children.Add(Wrap("Keep a fixed oval sharp. The oval does not track a person."));
-        oval.Children.Add(Level("background", "radius_x", "Width", 8, 90, "%"));
-        oval.Children.Add(Level("background", "radius_y", "Height", 8, 90, "%"));
-        oval.Children.Add(Level("background", "center_x", "Center across", 0, 100, "%"));
-        oval.Children.Add(Level("background", "center_y", "Center down", 0, 100, "%"));
+        oval.Children.Add(Hint("Keep a fixed oval sharp. The oval does not track a person."));
+        oval.Children.Add(Adjustments(Level("background", "radius_x", "Width", 8, 90, "%"),
+            Level("background", "radius_y", "Height", 8, 90, "%"),
+            Level("background", "center_x", "Center across", 0, 100, "%"),
+            Level("background", "center_y", "Center down", 0, 100, "%")));
         key.Children.Add(Swatch("key", "Remove"));
         key.Children.Add(Check("background", "despill", "Reduce edge spill"));
-        key.Children.Add(Wrap("Raise tolerance until an evenly lit backdrop disappears."));
+        key.Children.Add(Hint("Raise tolerance until an evenly lit backdrop disappears."));
         sample.Click += async (_, _) => await GuardAsync(() => RunAsync(async () =>
         {
             if (await ConfirmAsync("Sample the empty room?",
                 "Step out of frame for three seconds. The reference stays in memory until you forget it or stop the camera. Clean output will go black.",
                 "Start countdown")) await CommandAsync(new { op = "sample", confirmed = true });
         }));
-        forget.Click += async (_, _) => await GuardAsync(() => RunAsync(() => CommandAsync(new { op = "clear_room" })));
-        room.Children.Add(roomState);
-        room.Children.Add(sample);
-        room.Children.Add(Wrap("Keep the camera still. Resample if the position or lighting changes."));
+        async void ClearRoom(object sender, RoutedEventArgs e) =>
+            await GuardAsync(() => RunAsync(() => CommandAsync(new { op = "clear_room" })));
+        forget.Click += ClearRoom;
+        cancelSample.Click += ClearRoom;
+        room.Children.Add(RustyUi.Inset(roomState));
+        room.Children.Add(RustyUi.Toolbar(sample, cancelSample));
+        room.Children.Add(Hint("Keep the camera still. Resample if the position or lighting changes."));
         tolerance.Children.Add(Level("background", "tolerance", "Tolerance", 1, 150));
-        masks.Children.Add(Choice("background", "mask", "Foreground", ("Oval", "Oval"),
-            ("Chroma", "Color key"), ("Room", "Room")));
-        masks.Children.Add(oval);
-        masks.Children.Add(key);
-        masks.Children.Add(room);
-        masks.Children.Add(tolerance);
-        masks.Children.Add(Level("background", "softness", "Softness", 1, 75));
-        return Column(Heading("Set the background"), source, choosePhoto, photoPreview, photoName,
-            Wrap("Drop one local JPEG or PNG, up to 48 MiB, 24 MP and 8192 pixels per side. Effects are not privacy masks; check the result before sharing."),
-            blurOptions, fillColors, forget, masks);
+        var mask = Choice("background", "mask", "Foreground", ("Oval", "Oval"),
+            ("Chroma", "Color key"), ("Room", "Room"));
+        masks.Children.Add(Card(Column(mask, oval, key, room, tolerance,
+            Level("background", "softness", "Softness", 1, 75))));
+        choosePhoto.VerticalAlignment = VerticalAlignment.Bottom;
+        var fill = Card(Column(RustyUi.Pair(source, choosePhoto, 294, 1.1), photoPreview, photoName,
+            Hint("Choose or drop one local JPEG or PNG, up to 48 MiB, 24 MP and 8192 pixels per side."),
+            blurOptions, fillColors, forget,
+            Wrap("Effects are not privacy masks. Check the result before sharing.")));
+        return Column(fill, masks);
     }
 
     private async Task ChoosePhotoAsync()
@@ -312,8 +323,8 @@ public sealed partial class MainWindow
         sample.Content = haveRoom ? "Resample room  ·  3 s" : "Sample empty room  ·  3 s";
         sample.IsEnabled = mode == "Live";
         sample.Visibility = ShowIf(!sampling);
-        forget.Content = sampling ? "Cancel sample" : "Forget room";
-        forget.Visibility = ShowIf(haveRoom || sampling);
+        cancelSample.Visibility = ShowIf(sampling);
+        forget.Visibility = ShowIf(haveRoom && !sampling);
         roomState.Text = sampling ? $"Leave the frame  ·  {countdown.GetDouble():0.0} s"
             : haveRoom ? "Room reference ready" : Active ? "Sample the room to finish this look." : "Start the camera to sample a room.";
     }
